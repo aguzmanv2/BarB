@@ -1,0 +1,56 @@
+# Lo que EAS NO sube al compilar. Reemplaza al .gitignore (EAS usa solo este archivo),
+# por eso repite sus reglas. La diferencia: mobile/google-services.json y mobile/eas.json
+# SÍ se suben, aunque git los ignore, porque la compilación los necesita.
+# Para comprobar qué se sube: eas build:inspect --platform android --stage archive --output ./eas-archive
+
+# ---- Secretos y configuración local: nunca al repositorio ----
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+*.p12
+*.jks
+*.keystore
+# Clave privada de Firebase (la de Expo vive en sus servidores)
+*-firebase-adminsdk-*.json
+service-account*.json
+# ---- Backend (Python) ----
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.coverage
+htmlcov/
+# Modelos de MediaPipe: la app los descarga sola la primera vez (~4 MB)
+backend/modelos_ia/
+
+# ---- App móvil (Expo / Node) ----
+node_modules/
+.expo/
+.eas/
+dist/
+web-build/
+expo-env.d.ts
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+.metro-health-check*
+# Carpetas nativas que Expo regenera con "prebuild"
+mobile/android/
+mobile/ios/
+
+# ---- Sistema y editor ----
+.DS_Store
+Thumbs.db
+desktop.ini
+.idea/
+.vscode/
+*.swp
+*.log
+
+# ---- Respaldos y temporales ----
+*.zip
+*.bak
+*.tmp

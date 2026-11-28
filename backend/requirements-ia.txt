@@ -1,0 +1,6 @@
+# Estilo IA real (modelo de la libreta BarB). Instalar además de requirements.txt:  pip install -r requirements-ia.txt
+# Sin esto el servidor arranca igual, pero solo funciona con IA_MODO=simulado.
+mediapipe>=0.10.14
+numpy>=1.26
+pillow>=10.3
+replicate>=0.34

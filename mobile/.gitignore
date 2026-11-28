@@ -1,0 +1,8 @@
+node_modules/
+.expo/
+dist/
+.env
+# Clave privada de Firebase (Expo la guarda en sus servidores): nunca al repositorio
+*-firebase-adminsdk-*.json
+service-account*.json
+expo-env.d.ts
