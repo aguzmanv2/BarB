@@ -1,24 +1,225 @@
-# BarB — Tu barbería, a un toque
+# BarB - Tu barbería, a un toque
 
-App móvil (React Native + Expo) para reservar citas en una barbería. Arquitectura **cliente-servidor**:
+App móvil para reservar citas en una barbería, con recomendaciones de cortes generadas por IA. Tiene tres roles (cliente, barbero y jefe) y una API propia que concentra todas las reglas del negocio.
 
-```
-App (Expo)  ──►  API FastAPI  ──►  Postgres (Supabase)
-```
+**Estado:** versiones 1 a 3.9 terminadas. El acceso con Google, las notificaciones push y la IA real de "Estilo IA" ya funcionan.
 
-La app nunca habla directo con Supabase: toda lectura y escritura pasa por la API.
+## Contenido
 
-**Estado: Versión 1 (cliente), Versión 2 (barbero), Versión 3 (jefe), Versión 3.2 (rediseño del cliente con ventanas emergentes) Versión 3.3 (precios referenciales y listas en ventana emergente) Versión 3.5 (servicios extra, cobro en efectivo dentro del rango y Estilo IA del barbero) Versión 3.6 (Calendario del jefe con horarios especiales) Versión 3.7 (los 5 cambios del equipo de trabajo: reportes del jefe, cita doble, Estilo IA vertical, detalle y favoritos) Versión 3.8 (agenda y agendado del jefe, reportes con periodos y gráficos, Mi resumen sin lista infinita) y Versión 3.9 (horas adicionales del barbero, avisos al cliente y textos más directos) terminadas. La IA es real (`IA_MODO=real`); `simulado` solo sirve para pruebas.**
-Ya funcionan el acceso real con Google (ver §5), las notificaciones push y la IA real de "Estilo IA".
+1. [Qué hace](#qué-hace)
+2. [Uso por rol](#uso-por-rol)
+3. [Tecnologías](#tecnologías)
+4. [Estructura](#estructura)
+5. [Cómo ejecutarlo](#cómo-ejecutarlo)
+6. [Seguridad](#seguridad)
+7. [Pruebas](#pruebas)
+8. [Créditos y componentes de terceros](#créditos-y-componentes-de-terceros)
+9. [Autores](#autores)
+
+Después del punto 9 está la [documentación detallada](#documentación-detallada) (reglas de negocio, migraciones y cambios por versión).
+
+## Qué hace
+
+BarB resuelve tres cosas en una sola app:
+
+- **Reservar y administrar citas.** El cliente elige servicios, barbero y horario. El sistema evita solapamientos y respeta los horarios, los días libres y los cierres de la barbería.
+- **Trabajar el día a día de la barbería.** El barbero atiende y cobra en efectivo dentro del rango de precio de la cita. El jefe administra servicios, equipo, calendario y reportes.
+- **Recomendar cortes con IA.** A partir de una selfie, la app mide la forma del rostro, pide el tipo de cabello y propone 3 cortes, cada uno con una imagen de la propia persona. La IA es una ayuda visual: el barbero tiene la última palabra.
+
+Los precios son **referenciales** (un rango). Mientras la cita está por atender se usa el promedio, y al atenderla el barbero registra el monto real cobrado. Los reportes usan ese monto.
+
+**Regla de oro:** nada se cancela en silencio. Si un cambio (desactivar a un barbero, cambiar un horario, cerrar un día) deja citas sin poder cumplirse, la app muestra primero cuáles son y solo cancela con confirmación. Cada cliente afectado recibe un aviso con el botón **Reagendar**.
+
+## Uso por rol
+
+Todos entran con **Continuar con Google**. El servidor decide el rol por el correo:
+
+| Correo | Rol |
+|---|---|
+| Está registrado como empleado con rol `JEFE` | Jefe |
+| Está registrado como empleado con rol `BARBERO` | Barbero |
+| Empleado desactivado | Se rechaza el acceso |
+| Cualquier otro | Cliente (se crea en el primer ingreso) |
+
+### Cliente
+
+- **Agendar:** uno o varios servicios o un combo, barbero, fecha y hora. Puede reservar para sí o para otra persona (hasta 3 citas a la vez, nunca dos a la misma hora para la misma persona).
+- **Mis citas:** reprogramar y cancelar citas futuras.
+- **Estilo IA:** sube una selfie, corrige la forma del rostro si hace falta, elige su tipo de cabello y recibe 3 cortes con imagen. Puede marcar favoritos y elegir uno para su cita.
+- **Avisos:** cancelaciones de la barbería y extras que el barbero agregue, dentro de la app y como notificación push.
+- **Perfil:** datos de contacto y cierre de sesión.
+
+### Barbero
+
+- **Agenda:** sus citas de hoy y de los próximos días, con el detalle de cada una y la foto del corte elegido.
+- **Atender:** marcar *Atendido* con el monto real cobrado (dentro del rango), *No asistió* (cuando la cita ya empezó) o cancelar una cita futura con un mensaje estándar para el cliente.
+- **Servicios extra:** sumar a la cita un servicio del catálogo si cabe en el tiempo libre.
+- **Estilo IA:** generar cortes para un cliente con cita hoy, con su consentimiento, y mostrárselos en pantalla completa.
+- **Avisos y Mi resumen:** citas nuevas, cambios y cancelaciones, y un resumen de lo que atendió (hoy, 7 días, mes).
+
+Solo ve y toca sus propias citas.
+
+### Jefe
+
+- **Reportes:** ingresos, ticket promedio, citas por estado, ranking y comparación de barberos, servicios más pedidos, con periodos hoy, 7 días, un mes, un rango o todo el año.
+- **Agenda:** las citas del día de todos los barberos. Puede cancelarlas, y agendar citas de mostrador para clientes que llegan sin app.
+- **Servicios:** crear y editar servicios y combos con su rango de precio, y el catálogo de estilos de corte con sus fotos.
+- **Equipo:** alta de barberos con su Gmail, horario semanal, horas adicionales de un solo día, días libres, desactivar o quitar como barbero (vuelve a ser cliente y conserva su historial).
+- **Calendario:** cierres de la barbería, descansos y horarios especiales de una fecha.
+
+## Tecnologías
+
+| Capa | Tecnologías |
+|---|---|
+| App móvil | React Native 0.88, Expo SDK 58, expo-router, TypeScript, React 19 |
+| Funciones del móvil | Google Sign-In, notificaciones push (expo-notifications), expo-secure-store, expo-image-picker y expo-image-manipulator, react-native-svg |
+| Compilación | EAS Build (APK de Android) |
+| Backend | Python 3.10 o superior, FastAPI, Uvicorn, psycopg 3 asíncrono con pool, pydantic-settings, PyJWT, httpx |
+| Base de datos | PostgreSQL en Supabase: 26 tablas, funciones de disponibilidad, restricción anti-solape y RLS |
+| IA | MediaPipe (Face Landmarker y HairSegmenter) para analizar la selfie, reglas propias para elegir los cortes y `black-forest-labs/flux-3-image` por la API de Replicate para generar las imágenes |
+| Pruebas | pytest contra un Postgres real, pruebas SQL del esquema y verificación de tipos con TypeScript |
+
+## Estructura
 
 ```
 barb/
-├─ db/          esquema, datos de prueba, pruebas SQL y migraciones
-├─ backend/     API FastAPI (+ pruebas pytest)
-└─ mobile/      app Expo (expo-router)
+├── README.md
+├── .gitignore              archivos que git no sube
+├── .easignore              lo que EAS sube al compilar
+├── db/
+│   ├── 01_schema.sql       esquema completo (tablas, funciones, RLS)
+│   ├── 02_seed.sql         datos de ejemplo
+│   ├── 03_pruebas_local.sql  128 pruebas SQL del esquema
+│   └── migrations/         002 a 016, para actualizar una base anterior
+├── backend/
+│   ├── run.py              arranque del servidor
+│   ├── requirements.txt    dependencias (requirements-ia.txt: IA real)
+│   ├── .env.example
+│   ├── app/
+│   │   ├── main.py, config.py, db.py, seguridad.py, google.py
+│   │   ├── routers/        endpoints: auth, catalogo, citas, perfil, notificaciones, ia, personal, jefe
+│   │   ├── servicios/      reglas de negocio de cada módulo, avisos y push
+│   │   └── ia_modelo/      análisis de la selfie, catálogo de cortes y generador
+│   └── tests/              pruebas de la API (pytest)
+└── mobile/
+    ├── app.json, package.json
+    ├── .env.example, eas.example.json, google-services.example.json
+    ├── assets/             íconos, logo y fotos de ejemplo
+    └── src/
+        ├── app/            pantallas por rol: (auth), (cliente), (personal)
+        ├── components/     piezas reutilizables y ventanas emergentes
+        ├── api/            cliente de la API y tipos
+        ├── auth/, reserva/, notificaciones/, hooks/, lib/
+        └── theme.ts
 ```
 
-## Cómo funciona
+La app nunca habla directo con la base de datos: todo pasa por la API.
+
+```
+App (Expo)  <->  API FastAPI  <->  PostgreSQL (Supabase)
+```
+
+## Cómo ejecutarlo
+
+**Necesitas:** Node.js (versión LTS reciente), Python 3.10 o superior y un proyecto en Supabase o un PostgreSQL propio. Para la IA real hace falta un token de Replicate; sin él puedes usar `IA_MODO=simulado`.
+
+**1. Clona el repositorio y crea tus archivos de configuración.** El repositorio es público, así que `.env`, `eas.json` y `google-services.json` no vienen incluidos. Cada uno tiene un ejemplo y se explica en [Archivos de configuración](#archivos-de-configuración-no-vienen-en-el-repositorio).
+
+**2. Base de datos.** En el *SQL Editor* de Supabase ejecuta, en este orden, `db/01_schema.sql` y `db/02_seed.sql`.
+
+**3. Backend.**
+
+```bash
+cd backend
+python -m venv .venv
+source .venv/bin/activate          # Windows: .venv\Scripts\activate
+pip install -r requirements.txt
+pip install -r requirements-ia.txt  # opcional, solo para la IA real
+cp .env.example .env               # completa DATABASE_URL y JWT_SECRET
+python run.py
+```
+
+La documentación interactiva queda en http://localhost:8000/docs. En Windows usa `python run.py` y no `uvicorn` directo.
+
+**4. App móvil.**
+
+```bash
+cd mobile
+npm install
+cp .env.example .env               # EXPO_PUBLIC_API_URL
+npx expo start
+```
+
+Usa la URL del backend según donde pruebes: `http://IP-DE-TU-PC:8000` en un celular real con Expo Go, `http://10.0.2.2:8000` en el emulador de Android y `http://localhost:8000` en el navegador.
+
+**5. Entrar.** Con `AUTH_DEV=true` en el backend, la pantalla de inicio ofrece un **modo de prueba** que entra con cualquier correo sin Google: `jefe@barb.app` entra como jefe, `mateo@barb.app` como barbero y cualquier otro como cliente. El botón real de Google y las notificaciones push necesitan la app instalable (paso siguiente).
+
+**6. APK instalable (opcional).** Con tu `mobile/eas.json` listo:
+
+```bash
+cd mobile
+npx eas-cli build --platform android --profile preview
+```
+
+Para el detalle de Google Cloud y Firebase, ver [Acceso con Google](#5-acceso-con-google).
+
+## Seguridad
+
+- **El rol lo decide el servidor.** Sale del correo verificado por Google y se guarda en un JWT firmado (HS256, 30 días). El identificador del usuario sale siempre del token, nunca de lo que envíe la app.
+- **Google se valida en la API.** `POST /auth/google` comprueba la firma del comprobante con las llaves públicas de Google, que sea para esta app, que lo emita Google, que no haya vencido y que el correo esté verificado.
+- **La sesión se revisa en cada petición.** El personal se consulta en la base cada vez: si el jefe desactiva o retira a un barbero, su sesión deja de valer al instante.
+- **Permisos por rol.** El barbero solo accede a sus propias citas. Solo el jefe administra servicios, equipo, horarios y reportes.
+- **La base protege las reglas críticas.** Una restricción de exclusión (`cita_sin_solape`) impide citas solapadas aunque dos reservas lleguen a la vez. Las 26 tablas tienen RLS activado y la app no se conecta directo a la base.
+- **Historial y auditoría.** Los cambios de las citas y las acciones del jefe quedan registrados, y las cancelaciones no borran datos.
+- **Privacidad de la selfie.** Se borra con la "X", al subir otra foto o sola a los 30 minutos sin actividad. El barbero necesita el consentimiento del cliente antes de tomarla. Hay un límite de 20 análisis por cliente al día y de 2 MB por foto.
+- **Secretos fuera del repositorio.** `.env`, `eas.json` y `google-services.json` están en `.gitignore`. `AUTH_DEV` es solo para desarrollo: en el código viene en `false` y el `.env.example` lo trae en `true` para pruebas locales. Nunca debe estar en `true` en un servidor publicado.
+
+**Límites conocidos:**
+- `CORS_ORIGINS` viene en `*` para desarrollo; en un servidor publicado hay que restringirlo.
+- Las imágenes generadas por la IA se sirven por una URL con UUID imposible de adivinar, pero sin sesión.
+- Para generar un corte, la selfie se envía a Replicate, que aplica su propia política de retención.
+- Mientras la app de Google Cloud esté en modo *Testing*, solo entran los correos registrados como usuarios de prueba.
+
+## Pruebas
+
+| Qué | Cómo se corre |
+|---|---|
+| **API (pytest):** 269 pruebas de acceso, reservas, cita doble, horarios, precios, reportes, jefe, barbero, notificaciones e IA en modo simulado | `cd backend`, `pip install -r requirements.txt`, `export TEST_ADMIN_URL=postgresql://postgres:postgres@localhost:5432/postgres` y `pytest` |
+| **Esquema SQL:** 128 pruebas del esquema, la disponibilidad y los permisos | Ejecuta `db/03_pruebas_local.sql` sobre una base recién creada (01 y 02 primero) |
+| **Tipos de la app** | `cd mobile` y `npm run typecheck` |
+| **Exportación de la app** | `cd mobile` y `npm run export:check` |
+
+Las pruebas de la API crean su propia base temporal (`barb_api_test`) en el Postgres que indiques, usan datos de ejemplo y no tocan tu base real. Las pruebas de IA corren en modo simulado, sin llamar a Replicate ni gastar. En Windows, si pytest falla con `Psycopg cannot use the ProactorEventLoop`, ejecútalo así:
+
+```
+python -c "import asyncio, sys, pytest; asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy()); sys.exit(pytest.main(['-q']))"
+```
+
+Las pruebas SQL de disponibilidad suponen que "mañana" es día hábil. Si las corres un viernes o sábado, esas fallan por la fecha y no por el código.
+
+## Créditos y componentes de terceros
+
+El código de la app y del backend, el esquema de la base de datos, las reglas de recomendación y los prompts de la IA son trabajo del equipo (ver [Autores](#autores)). No se usó código de otros proyectos.
+
+BarB se apoya en componentes y servicios de terceros, cada uno con su propia licencia:
+
+- **Expo, React Native y expo-router**, para la app móvil.
+- **FastAPI, psycopg y PyJWT**, para el backend.
+- **Supabase (PostgreSQL)**, como base de datos.
+- **MediaPipe de Google** (modelos Face Landmarker y HairSegmenter), para medir el rostro y detectar el cabello.
+- **`black-forest-labs/flux-3-image` de Black Forest Labs, ejecutado en Replicate**, para generar las imágenes. Los términos de uso comercial del modelo están por confirmar; el proyecto es académico.
+- **Google Sign-In y Firebase Cloud Messaging**, para el acceso y las notificaciones push.
+- **Fraunces, Inter y JetBrains Mono**, tipografías de código abierto que se cargan con `@expo-google-fonts`.
+- **Guías de barbería** (Gentleman's Gazette, The Manual, Man of Many, FashionBeans y Luxe Digital): el orden de los cortes por forma de rostro se basó en ellas y se validó con un barbero.
+
+## Autores
+
+- Angel Joel Guzman Vargas
+- Josue Alberto Gomez Fuentes
+
+## Documentación detallada
+
+### Cómo funciona
 
 **Acceso (un solo login para todos):** "Continuar con Google". El servidor valida el comprobante de Google y decide el rol por el correo:
 
@@ -65,20 +266,20 @@ Mensajes estándar al cliente: barbero desactivado "El barbero ya no está dispo
 
 Al reservar, un día cerrado muestra **"No hay atención ese día"** y el día libre de un barbero muestra **"<Barbero> no está disponible ese día. Elige otro barbero u otro día."**
 
-## Archivos de configuración (no vienen en el repositorio)
+### Archivos de configuración (no vienen en el repositorio)
 
 El repositorio es público, así que cada instalación crea sus propios archivos con datos propios. Todos tienen un ejemplo para copiar:
 
 | Archivo | Para qué sirve | Cómo conseguirlo |
 |---|---|---|
-| `backend/.env` | Base de datos, firma de sesiones, Google e IA | Copia `backend/.env.example` y completa los valores (ver §2) |
-| `mobile/.env` | URL de la API al probar con Expo | Copia `mobile/.env.example` (ver §3) |
-| `mobile/eas.json` | Perfiles para compilar el APK con EAS | Copia `mobile/eas.example.json` y cambia dos valores del perfil `preview`: `EXPO_PUBLIC_API_URL` (la URL pública del backend, por ejemplo la de ngrok) y `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (el *Web client ID* de Google Cloud, ver §5) |
+| `backend/.env` | Base de datos, firma de sesiones, Google e IA | Copia `backend/.env.example` y completa los valores (ver «2. Backend») |
+| `mobile/.env` | URL de la API al probar con Expo | Copia `mobile/.env.example` (ver «3. App móvil») |
+| `mobile/eas.json` | Perfiles para compilar el APK con EAS | Copia `mobile/eas.example.json` y cambia dos valores del perfil `preview`: `EXPO_PUBLIC_API_URL` (la URL pública del backend, por ejemplo la de ngrok) y `EXPO_PUBLIC_GOOGLE_WEB_CLIENT_ID` (el *Web client ID* de Google Cloud, ver «5. Acceso con Google») |
 | `mobile/google-services.json` | Notificaciones push y compilación de Android | En la consola de Firebase crea un proyecto, agrega una app Android con el paquete `ec.barb.app` y descarga `google-services.json` dentro de `mobile/`. `mobile/google-services.example.json` muestra su forma |
 
 Git ignora `mobile/eas.json` y `mobile/google-services.json`. El archivo `.easignore` de la raíz hace que EAS los suba igual al compilar, así que no lo borres. Para ver qué sube EAS sin compilar: `eas build:inspect --platform android --stage archive --output ./eas-archive`.
 
-## 1. Base de datos (Supabase)
+### 1. Base de datos (Supabase)
 
 En el *SQL Editor* de tu proyecto, ejecuta en orden:
 
@@ -97,7 +298,7 @@ update empleado set correo = 'gmail.del.barbero@gmail.com' where nombres = 'Mate
 (la 012 agrega `imagen_ia.vence_en`: la selfie ya no se guarda para siempre, se borra con la «X», al subir otra foto o sola a los 30 minutos sin actividad; las imágenes generadas se quedan en la galería; la 011 prepara la IA real: `analisis_ia.textura_cabello` (1A–4C) y `forma_detectada`, `recomendacion_ia.corte_codigo` y `nombre_corte` para los cortes del modelo, y la tabla `imagen_ia` con la selfie y las imágenes generadas; la 010 agrega `recomendacion_ia.favorita` para marcar ★ las propuestas de la IA)
 (la 007 pasa los precios a rangos: `precio_min`/`precio_max`, con `precio_actual` como promedio calculado; conserva tus datos —los servicios existentes quedan con mínimo = máximo hasta que el jefe fije el rango real—; la 009 agrega la tabla `horario_especial` y la función `horario_del_dia()` (y reemplaza `slots_disponibles` para que la use); la 008 agrega los extras del barbero (`cita_servicio.es_extra`), la tabla `aviso_cliente`, el servicio marcado `es_simulacion_ia` y un catálogo básico de ejemplo (Diseño en el cabello, Diseño de barba, Mascarilla facial, Simulación de corte con IA; activa Perfilado de cejas), todo editable por el jefe; la 006 permite varios servicios por cita y combos; la 004 agrega `google_sub`/`foto_url`, quita la unicidad del celular y elimina la tabla de códigos).
 
-## 2. Backend
+### 2. Backend
 
 Requiere Python 3.10 o superior.
 
@@ -116,7 +317,7 @@ Variables importantes (`backend/.env`):
 |---|---|
 | `DATABASE_URL` | Conexión de Supabase (Project Settings → Database → pooler, modo Transaction) |
 | `JWT_SECRET` | Firma de sesiones. Usa `python -c "import secrets;print(secrets.token_urlsafe(48))"` |
-| `GOOGLE_CLIENT_IDS` | Client IDs de Google Cloud (web y android) separados por coma (ver §5) |
+| `GOOGLE_CLIENT_IDS` | Client IDs de Google Cloud (web y android) separados por coma (ver «5. Acceso con Google») |
 | `IA_MODO` | `real` (por defecto) usa el modelo de IA; `simulado` hace el mismo flujo sin gastar ni descargar nada |
 | `REPLICATE_API_TOKEN` | Token de Replicate para generar las imágenes del Estilo IA (cada imagen cuesta). Sin él, `real` responde 503 |
 | `AUTH_DEV` | `true` = permite entrar con **cualquier correo sin Google** (para Expo Go y pruebas) |
@@ -125,11 +326,11 @@ Variables importantes (`backend/.env`):
 
 Documentación interactiva: http://localhost:8000/docs
 
-### Cómo se valida a Google
+#### Cómo se valida a Google
 
 La app obtiene de Google un *ID token* firmado; la API (`POST /auth/google`) comprueba la firma con las llaves públicas de Google, que el token sea para **esta** app (`aud`), que lo emita Google (`iss`), que no haya vencido y que el correo esté verificado. Solo entonces crea la sesión (JWT propio, 30 días, con el rol).
 
-### Pruebas
+#### Pruebas
 
 Necesitan un Postgres local (crean su propia base `barb_api_test`):
 
@@ -140,7 +341,7 @@ pytest            # pruebas de API (Google, personalizado, varios servicios y co
 
 `db/03_pruebas_local.sql` tiene 128 pruebas SQL del esquema (las de disponibilidad suponen que "mañana" es día hábil: si lo corres un viernes o sábado, esas fallan por la fecha y no por el código). **Córrelo sobre una base recién creada** (01 + 02 y luego 03); dos veces seguidas sobre la misma base dan errores falsos.
 
-## 3. App móvil
+### 3. App móvil
 
 ```bash
 cd mobile
@@ -157,7 +358,7 @@ npx expo start
 | Emulador Android | `http://10.0.2.2:8000` |
 | Simulador iOS / navegador | `http://localhost:8000` |
 
-**Avisos y push:** dentro de la app los avisos se actualizan solos cada 30 s. Las notificaciones push al celular (con la app cerrada) **no funcionan en Expo Go en Android** desde el SDK 53: necesitan la versión instalable de la app (ver §5).
+**Avisos y push:** dentro de la app los avisos se actualizan solos cada 30 s. Las notificaciones push al celular (con la app cerrada) **no funcionan en Expo Go en Android** desde el SDK 53: necesitan la versión instalable de la app (ver «5. Acceso con Google»).
 
 **En Expo Go** el botón "Continuar con Google" todavía avisa que se activa en la versión instalable (Google Sign-In usa librerías nativas que Expo Go no trae). Usa el **modo de prueba** de la misma pantalla (aparece mientras el servidor tenga `AUTH_DEV=true`):
 
@@ -167,7 +368,7 @@ npx expo start
 
 Verificaciones: `npm run typecheck` y `npm run export:check`.
 
-## 4. Decisiones tomadas
+### 4. Decisiones tomadas
 
 - "Corte + barba" es un servicio del catálogo; una cita = un servicio.
 - Tipo de corte (`estilo_corte`) y recomendación de IA son mutuamente excluyentes.
@@ -185,7 +386,7 @@ Verificaciones: `npm run typecheck` y `npm run export:check`.
 - El horario de un barbero nuevo arranca lunes a viernes 09:00–18:00; el jefe lo ajusta en su ficha.
 - El celular del cliente es solo un dato de contacto opcional (ya no identifica ni se verifica).
 
-## 5. Acceso con Google
+### 5. Acceso con Google
 
 El botón real de Google ya funciona en la app instalable (*development build* o APK de EAS). En Expo Go no, porque no trae el módulo nativo de Google Sign-In: ahí se usa el modo de prueba. Así está configurado:
 
@@ -197,13 +398,13 @@ El botón real de Google ya funciona en la app instalable (*development build* o
 
 Mientras la app OAuth esté en modo *Testing*, solo entran los correos de la lista de test users.
 
-## Versión 3.7 — cambios pedidos por el equipo de trabajo
+### Versión 3.7 — cambios pedidos por el equipo de trabajo
 
 - **Reportes del jefe:** encabezado compacto con selector de barbero (*Todos* o uno) y periodo (Hoy, 7 días, Este mes, Mes pasado); pestañas *Resumen · Barberos · Servicios* (con un barbero: *Resumen · Citas · Servicios*). Gráfico por día con eje en $, promedio, mejor día y días sin atención atenuados; "Hoy" se ve por hora. *Barberos*: ranking (ingresos / atendidas / ticket), **Comparar** (lado a lado, 2–4 barberos) y **Tabla** con todos (mejor en verde, peor en rojo, fila Promedio). API: `GET /jefe/reportes?desde&hasta&id_empleado` y `GET /jefe/reportes/citas`.
 - **Cita doble:** una cuenta no puede reservar dos citas a la misma hora **para la misma persona**; sí puede para otra persona (otro nombre), hasta **3 citas a la vez**. Se valida al crear y al reprogramar. En Agendar, *¿Para quién?* va antes del horario y las horas en conflicto salen tachadas (`GET /citas/horas-bloqueadas`). No necesita SQL.
 - **Estilo IA:** foto vertical 3:4, tarjeta *Tus opciones* (Últimas 3 / Anteriores), toque en un corte → detalle grande, **★ favoritos** (`PUT /ia/recomendaciones/{id}/favorita`) y *Elegir para mi cita* lleva directo a Agendar con el estilo y el servicio de corte ya elegidos. *Tipo de corte* también abre el detalle grande.
 
-## Versión 3.8 — cambios aprobados por el equipo de trabajo (no hay migraciones nuevas)
+### Versión 3.8 — cambios aprobados por el equipo de trabajo (no hay migraciones nuevas)
 
 - **Agenda del jefe:** pestaña *Agenda* para los tres roles. El jefe ve las citas del día de todos los barberos (con selector de barbero) y abre el mismo detalle que el barbero, pero solo puede **cancelar** (no atender, ni extras, ni "no asistió", ni IA). Si cancela una cita, el **barbero recibe el aviso** "Cita cancelada por el jefe" y el **cliente ve** "La barbería canceló tu cita. Elige otro barbero u otro horario." (no el mensaje del barbero). La foto del corte/IA en la ficha de la cita se puede **ampliar** (barbero y jefe). API: `GET /jefe/agenda?fecha`.
 - **El jefe agenda una cita (cliente de mostrador):** solo servicios normales del catálogo (sin "Otro / personalizado" ni IA), con **tipo de corte opcional** (los estilos del catálogo, igual que el cliente; solo aparece si el servicio incluye cabello y se guarda en `cita.id_estilo`). Pide nombre y celular del cliente; la cita queda a nombre de la cuenta técnica `mostrador@barb.local` (inactiva, no inicia sesión) con el nombre real en `alias_cliente` y el celular en `telefono_contacto`. No aplica la regla de cita doble. El barbero recibe el aviso "Agendada por el jefe". API: `GET /jefe/agendar/catalogo` (incluye `estilos`), `GET /jefe/agendar/disponibilidad`, `POST /jefe/citas` (acepta `id_estilo`).
@@ -211,7 +412,7 @@ Mientras la app OAuth esté en modo *Testing*, solo entran los correos de la lis
 - **Mi resumen del barbero:** cifras + gráfica corta. Ve Hoy, 7 días y Este mes (y **Mes pasado solo los primeros 7 días del mes**; los datos no se borran, el jefe los sigue viendo). Las citas están en *Ver mis citas*: agrupadas por día, con filtro Atendidas / No asistió / Canceladas y de 5 días en 5 días. API: `GET /personal/resumen`, `GET /personal/resumen/citas`.
 - Fuera de alcance (trabajo futuro): exportar a Excel y comparar un mes arbitrario contra otro.
 
-## Versión 3.9 - horas adicionales, avisos al cliente y textos directos
+### Versión 3.9 - horas adicionales, avisos al cliente y textos directos
 
 Requiere las migraciones `014_horas_extra.sql`, `015_notificaciones_cliente.sql` y `016_barbero_retirado.sql`.
 
@@ -226,5 +427,5 @@ Requiere las migraciones `014_horas_extra.sql`, `015_notificaciones_cliente.sql`
   - un barbero queda libre un día con citas: `BARBERO_AUSENTE`;
   - el resto de cancelaciones masivas del jefe (cambio de horario, horas adicionales quitadas, barbero desactivado o retirado) también llegan como `CITA_CANCELADA`.
   - Las citas agendadas por el personal con un nombre de mostrador no generan aviso. Además del historial, el cliente recibe una **notificación push** (necesita el APK instalable, igual que el barbero). API: `GET /notificaciones`, `POST /notificaciones/leer` y `POST /notificaciones/dispositivo`.
-- **Quitar como barbero:** el jefe puede devolver a un barbero a cliente conservando su historial (ver §4, última decisión sobre empleados). Los retirados aparecen en *Anteriores* y se pueden volver a agregar.
+- **Quitar como barbero:** el jefe puede devolver a un barbero a cliente conservando su historial (ver «4. Decisiones tomadas», última decisión sobre empleados). Los retirados aparecen en *Anteriores* y se pueden volver a agregar.
 - **Textos más directos:** las instrucciones y avisos de la app se acortaron a una o dos frases cortas, sin cambiar lo que hace cada pantalla.
